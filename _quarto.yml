@@ -37,6 +37,8 @@ website:
            href: orcas.qmd
          - text: "Dear Abby"
            href: pudding.qmd
+         - text: "Car Stops in Nashvile"
+           href: contraband.qmd
       - icon: envelope
         href: mailto:daniel.martinez@pomona.edu  
 

@@ -1,0 +1,45 @@
+---
+title: "Car Contraband in Nashville"
+subtitle: "Data from "
+author: "Daniel Martínez"
+format: html
+execute: 
+  warning: false
+  message: false
+---
+
+```{r}
+#| echo: false
+
+Sys.setenv(MARIADB_TLS_DISABLE_PEER_VERIFICATION = 1)
+
+con_traffic <- DBI::dbConnect(
+
+  RMariaDB::MariaDB(),
+
+  dbname = "traffic",
+
+  host = Sys.getenv("TRAFFIC_HOST"),
+
+  user = Sys.getenv("TRAFFIC_USER"),
+
+  password = Sys.getenv("TRAFFIC_PWD")
+
+)
+
+```
+
+
+# Contraband found during police car stops in Nashville
+
+The [**Stanford Open Policing Project**](https://openpolicing.stanford.edu/data/) (Pierson et al., 2020) includes information about policy car stops from many cities in the US. I have selected the city of Nashville, TN, and focussed on car stops where contraband was found. The table below shows the different fields that are available for Nashville. Not all cities have the same number of fields. For example for Los Angeles only 10 fields are available. 
+
+
+```{sql}
+--| connection: con_traffic
+--| max.print: -1
+--| echo: false
+--| 
+DESCRIBE tn_nashville_2020_04_01;
+```
+
