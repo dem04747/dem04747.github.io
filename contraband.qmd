@@ -1,11 +1,29 @@
 ---
-title: "Car Contraband in Nashville"
-subtitle: "Data from "
+title: "How to Carry Contraband in Nashville"
+subtitle: "Lessons from the Stanford Open Policing Project "
 author: "Daniel Martínez"
 format: html
 execute: 
   warning: false
   message: false
+---
+
+
+```{r}
+#| echo: false
+library(tidyverse)
+library(openintro)
+library(dplyr)
+library(stringr)
+library(tidyr)
+library(ggplot2)
+library(tidytext)
+library(RColorBrewer)
+library(ggtext)
+# To see all available palettes, run:
+# display.brewer.all()
+```
+
 ---
 
 ```{r}
@@ -30,9 +48,11 @@ con_traffic <- DBI::dbConnect(
 ```
 
 
-# Contraband found during police car stops in Nashville
+### Don't Get Caught: The Do’s and Don’ts of Car Contraband
 
-The [**Stanford Open Policing Project**](https://openpolicing.stanford.edu/data/) (Pierson et al., 2020) includes information about policy car stops from many cities in the US. I have selected the city of Nashville, TN, and focussed on car stops where contraband was found. The table below shows the different fields that are available for Nashville. Not all cities have the same number of fields. For example for Los Angeles only 10 fields are available. 
+The [**Stanford Open Policing Project**](https://openpolicing.stanford.edu/data/) (Pierson et al., 2020) includes information about police car stops from many cities in the US. I have selected the city of Nashville, TN, and focussed on car stops where contraband was found. The table below shows the different fields that are available for Nashville. Not all cities have the same number of fields however; the city of Los Angeles, for example, reports only 10 fields with no information about contraband. 
+
+What can we learn from this dataset? What are the factors to consider to avoid getting caught? 
 
 
 ```{sql}
@@ -41,5 +61,234 @@ The [**Stanford Open Policing Project**](https://openpolicing.stanford.edu/data/
 --| echo: false
 --| 
 DESCRIBE tn_nashville_2020_04_01;
+```
+
+For Nashville, 8 different types of violations are reported (table below). I assume these are the violations that lead to the police to stop a car. Interestingly, two fields, **violation** and **reason_for_stop** seem to contain the same information.
+
+
+```{sql}
+--| connection: con_traffic
+--| echo: false
+
+SELECT DISTINCT violation
+   FROM tn_nashville_2020_04_01;
+```
+
+### Who is carrying contraband? 
+
+```{sql}
+--| connection: con_traffic
+--| output.var: nashville_contraband
+--| echo: false
+
+SELECT
+    subject_race,
+    arrest_made,
+    contraband_found
+FROM tn_nashville_2020_04_01
+```
+
+```{r}
+#| echo: false
+
+library(dplyr)
+contraband_summary <- nashville_contraband |>
+filter(!is.na(subject_race)) |>
+group_by(subject_race) |>
+summarize(
+contraband_stops = n(),
+) |>
+arrange(desc(contraband_stops))
+
+# contraband_summary
+```
+
+
+```{r}
+#| echo: FALSE
+
+library(tidyverse)
+library(scales)
+
+contraband_summary |>
+  mutate(
+    subject_race = str_to_title(subject_race),
+    subject_race = fct_reorder(subject_race, contraband_stops)
+  ) |>
+  ggplot(aes(x = contraband_stops, y = subject_race)) +
+  geom_col(fill = "#2c7fb8", width = 0.7) +
+  geom_text(
+    aes(label = comma(contraband_stops)),
+    hjust = -0.15,
+    size = 3.5
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(mult = c(0, 0.25))
+  ) +
+  coord_cartesian(clip = "off") +
+  labs(
+    title = "Contraband Found by Race",
+    subtitle = "Nashville (2001-2024)",
+    x = "Number of Stops",
+    y = NULL,
+    caption = "Source: Stanford Open Policing Project (Pierson et al., 2020)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+```
+
+### Wear your seatbelt! Specially if you are carrying contraband!
+
+```{sql}
+--| connection: con_traffic
+--| output.var: nashville_reason
+--| echo: false
+
+SELECT 
+    subject_race, 
+    reason_for_stop, 
+    contraband_found,
+    COUNT(*) AS num_stops
+FROM tn_nashville_2020_04_01
+WHERE reason_for_stop = 'seatbelt violation'
+  AND contraband_found IS NOT NULL
+GROUP BY subject_race, reason_for_stop, contraband_found;
+```
+
+
+```{r}
+#| echo: false
+#| fig-width: 8
+#| fig-height: 4.5
+
+library(tidyverse)
+library(scales)
+
+# Replace `your_table` with the output.var name of your SQL table
+nashville_reason |>
+  filter(
+    reason_for_stop == "seatbelt violation",
+    !is.na(contraband_found),
+    !is.na(subject_race),
+  ) |>
+  mutate(
+    subject_race = str_to_title(subject_race),
+    subject_race = fct_reorder(subject_race, num_stops, .fun = sum),
+    contraband_status = if_else(contraband_found == 1, "Found", "Not Found")
+  ) |>
+  ggplot(aes(x = num_stops, y = subject_race, fill = contraband_status)) +
+  geom_col(width = 0.7) +
+  scale_fill_manual(
+    values = c("Found" = "#d95f02", "Not Found" = "#2c7fb8"),
+    name = "Contraband"
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = "Seatbelt Violation Stops by Race and Contraband Outcome",
+    subtitle = "Nashville (2009–2018)",
+    x = "Number of Stops",
+    y = NULL,
+    caption = "Source: Stanford Open Policing Project (Pierson et al., 2020)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold"),
+    legend.position = "top"
+  )
+```
+
+## Fix your car and drive properly!
+
+```{sql}
+--| connection: con_traffic
+--| output.var: nashville_violation
+--| echo: false
+
+SELECT 
+    reason_for_stop, 
+    contraband_found,
+    COUNT(*) AS num_stops
+FROM tn_nashville_2020_04_01
+WHERE contraband_found IS NOT NULL
+GROUP BY reason_for_stop, contraband_found;
+```
+
+```{r}
+#| echo: false
+
+library(DBI)
+
+nashville_violation <- dbGetQuery(
+  con_traffic,
+  "SELECT 
+      reason_for_stop, 
+      contraband_found,
+      COUNT(*) AS num_stops
+  FROM tn_nashville_2020_04_01
+  WHERE contraband_found IS NOT NULL
+  GROUP BY reason_for_stop, contraband_found;"
+)
+
+# glimpse(nashville_violation)
+```
+
+```{r}
+#| echo: false
+
+knitr::kable(nashville_violation)
+```
+
+```{r}
+#| echo: false
+#| fig-width: 8
+#| fig-height: 4.5
+
+library(tidyverse)
+library(scales)
+
+nashville_violation |>
+  filter(
+    !is.na(reason_for_stop),
+    !is.na(contraband_found)
+  ) |>
+  mutate(
+    reason_for_stop = str_to_title(reason_for_stop),
+    reason_for_stop = fct_reorder(reason_for_stop, num_stops, .fun = sum),
+    contraband_status = if_else(contraband_found == 1, "Found", "Not Found")
+  ) |>
+  ggplot(aes(x = num_stops, y = reason_for_stop, fill = contraband_status)) +
+  geom_col(width = 0.7) +
+  scale_fill_manual(
+    values = c("Found" = "#d95f02", "Not Found" = "#2c7fb8"),
+    name = "Contraband"
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = "Reason for Stop and Contraband Outcome",
+    subtitle = "Nashville (2009–2018)",
+    x = "Number of Stops",
+    y = NULL,
+    caption = "Source: Stanford Open Policing Project (Pierson et al., 2020)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold"),
+    legend.position = "top"
+  )
 ```
 
